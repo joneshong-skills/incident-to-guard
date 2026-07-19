@@ -8,6 +8,7 @@ io:
   output:
     - mime: "text/x-python"
       description: "check script + 掛載紀錄 + commit"
+disable-model-invocation: true
 ---
 
 # Incident-to-Guard — 事故→機器護欄
