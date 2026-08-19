@@ -17,8 +17,9 @@ disable-model-invocation: true
 對方核心哲學：**每個 check script 對應一次真實事故**，header 註解即事故墓誌銘+修法；
 「A written rule caused this disease; a guard cures it」——書面規則會被遺忘，guard 不會。
 
-我方病史對照：`verify-safety-pins.py` 寫了但零自動化掛載、血淚教訓全在 rules/MEMORY 為散文。
-本 skill 的產出一律掛進 `ws-config-health`（launchd 每日 07:40）或 workshop `make check`。
+會走到這個 skill 的典型病史：安全檢查寫出來了但沒掛進任何自動執行的地方，
+血淚教訓全躺在規則文件與記憶裡當散文。**本 skill 的產出一律要掛上去**——
+掛哪由你的環境決定（定期健檢 runner、repo 的 `make check`、CI job），但不掛不算完成。
 
 ## Workflow（6 步 FSM）
 
@@ -30,10 +31,10 @@ disable-model-invocation: true
 問：「違規能被靜態掃描抓到嗎？」（regex 可表達、目標檔案位置固定、無需執行期狀態）
 
 - **能** → 續行本 skill
-- **不能**（行為紀律 / 需執行期上下文）→ 改走 rule injection（cannibalize Path B 格式：核心+Self-check+Backfire）或 hook-observatory handler，**不要硬寫爛 guard**
+- **不能**（行為紀律 / 需執行期上下文）→ 改走 rule injection（一條規則寫成「核心 + Self-check 觸發句 + Backfire 例外」三段）或執行期的 hook 攔截，**不要硬寫爛 guard**
 
 ### 3. AUTHOR — 寫 check script
-位置：`~/.claude/scripts/check_<topic>.py`（config 類）或 `~/workshop/scripts/check-<topic>.sh`（repo 碼類）。
+位置：跟著它要守的東西走——守 agent 設定就放設定 repo 的 `scripts/check_<topic>.py`，守專案碼就放該 repo 的 `scripts/check-<topic>.sh`。命名一律 `check_<topic>`，之後靠 glob 就能全跑。
 結構模板（三要素缺一不可）：
 
 1. **Header 事故墓誌銘**：日期 + 事故一句話 + 代價 + 修法出處（gbrain 慣例：讓 script 自己解釋為何存在）
@@ -48,35 +49,35 @@ disable-model-invocation: true
 ### 5. MOUNT — 掛載（寫了不掛 = 前車之鑑）
 | Guard 類型 | 掛載點 |
 |-----------|--------|
-| ~/.claude config 類 | `ws_config_health.py` 的 `CHECKS` 清單（launchd 每日 07:40） |
-| workshop repo 碼類 | `~/workshop/Makefile` 的 `check` target |
-| commit 時機類 | verification gate hook 已存在；新增 pre-commit 需 owner 同意 |
+| agent / 環境設定類 | 定期健檢 runner 的檢查清單（排程每日跑一次） |
+| 專案碼類 | 該 repo 的 `make check` target，或 CI 的 lint job |
+| commit 時機類 | 既有的 pre-commit / pre-push gate；**新增一道閘要先問過 repo owner**——兩道閘搶同一個 marker 會互相打架 |
 
 ### 6. REGISTER — 登記 + commit
-- commit message 含事故 source（memory 檔名 / issue 連結）；改 ~/.claude → commit ~/.claude repo
-- 新 skill/script 建立後跑 `~/.local/bin/python3 ~/.claude/data/skill-index/build-triggers.py`（否則 skill-reachability gate 會 WARN——它自己就是本 skill 的產物之一）
+- commit message 含事故 source（事後檢討的檔名 / issue 連結），commit 進 guard 所在的那個 repo
+- 若你的環境有索引（skill 索引 / 檢查清單 / 文件目錄），新增 script 後重建一次，否則它對發現機制是隱形的
 
-## 首批實例（參考實作）
+## 兩個值得先寫的 guard
 
-- `~/.claude/scripts/check_config_bloat.py` — config 肥大上限（allowlist ratchet 範例）
-- `~/.claude/scripts/check_skill_reachability.py` — skill 孤兒偵測（多通道可達性範例）
+- **設定肥大上限** — 示範 allowlist ratchet：既有超標項列進名單「只准刪不准加」，新增的立即 FAIL
+- **孤兒偵測**（寫了但沒有任何入口能到達的 script / skill / rule）— 示範多通道可達性檢查，也正好抓住本 skill 第 5 步「掛載缺席」那個反模式
 
 ## Anti-Patterns
 
 - **Guard 對現實撒謊**：起手紅但無人處理 → 該用 ratchet，不是調高上限或關掉
 - **一 guard 多事故**：一個 script 想抓三類違規 → 拆三個（gbrain 35 個各管一事）
 - **Prose-only guard**：沒有負向測試的 guard 是安慰劑
-- **掛載缺席**：「之後再掛」= verify-safety-pins.py 的零掛載重演
+- **掛載缺席**：「之後再掛」——寫好卻沒接上任何執行路徑的檢查，跟沒寫沒有分別
 
 ## Backfire 例外
 
 - **不可 grep 化的行為紀律**硬寫 guard → false positive 淹沒真信號；走 Path B rule 或 hook
 - **一次性事故**（非 recurring pattern）不值得 guard——先 memory 記錄，第二次復發再升級
-- **探索期 / prototype 碼**不掛 guard（coding-discipline §1 Backfire 一致）
+- **探索期 / prototype 碼**不掛 guard——結構還在動的東西，guard 只會綁死它
 
-## 與既有生態對齊
+## 它跟其他防線的關係
 
-- `verify-safety-pins.py`：防「安全句被誤刪」（錨定軸）；本 skill 產出防「違規 pattern 出現」（掃描軸），互補
-- `hook-observatory`：執行期攔截（PreToolUse）；本 skill 是靜態掃描，兩層防禦
-- `cannibalize` Path B/D：本 skill 是 Path D 的特化（guard 型 tool），事故素材常來自 Path B 寫過的 rule
-- `coding-discipline` §6 Positive Steering：guard 屬「硬護欄類」，禁令保留 + 配 canonical 修法即正向做法
+- **錨定式檢查**（驗某幾句關鍵文字還在不在）防的是「安全條文被瘦身誤刪」；本 skill 產出的是**掃描軸**（違規 pattern 一出現就抓）。兩者互補，別互相取代
+- **執行期 hook 攔截**在動作發生的當下擋；本 skill 是靜態掃描，事前抓。兩層防禦，漏網的形狀不同
+- **規則注入**（把教訓寫成行為紀律）處理 grep 不到的那半——第 2 步的分流閘就是在決定該走哪邊
+- 硬護欄保留禁令式措辭是對的，但每條禁令都要配一個 canonical 修法位置，否則 guard 只會罵人不會指路
